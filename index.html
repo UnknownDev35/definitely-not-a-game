@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>2D AI Pacman</title>
+    <style>
+        body {
+            background-color: #111;
+            color: white;
+            font-family: Arial, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            margin: 0;
+            overflow: hidden;
+        }
+        #score-board {
+            font-size: 24px;
+            margin-bottom: 10px;
+            font-weight: bold;
+            text-shadow: 0 0 5px #fff;
+        }
+        canvas {
+            border: 4px solid blue;
+            background-color: black;
+            box-shadow: 0 0 20px rgba(0, 0, 255, 0.5);
+        }
+        #controls-hint {
+            margin-top: 10px;
+            color: #888;
+            font-size: 14px;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="score-board">SCORE: <span id="score">0</span></div>
+    <canvas id="gameCanvas" width="400" height="400"></canvas>
+    <div id="controls-hint">Use Arrow Keys to Move. Eat dots and cherries! Avoid the ghost!</div>
+
+    <script>
+        const canvas = document.getElementById("gameCanvas");
+        const ctx = canvas.getContext("2d");
+        const scoreEl = document.getElementById("score");
+
+        const tileSize = 40;
+        let score = 0;
+        let gameOver = false;
+
+        // Entities
+        let pacman = { x: 1, y: 1, dx: 0, dy: 0, angle: 0 };
+        let ghost = { x: 8, y: 8, dx: 1, dy: 0 };
+        let cherry = { x: 5, y: 5, active: true };
+
+        // 10x10 Grid Map: 1 = Wall, 0 = Dot, 2 = Empty Space
+        let map = [
+            [1,1,1,1,1,1,1,1,1,1],
+            [1,2,0,0,1,0,0,0,0,1],
+            [1,0,1,0,1,0,1,1,0,1],
+            [1,0,1,0,0,0,0,1,0,1],
+            [1,0,1,1,1,1,0,1,0,1],
+            [1,0,0,0,0,0,0,0,0,1],
+            [1,1,1,0,1,1,1,1,0,1],
+            [1,0,0,0,1,0,0,0,0,1],
+            [1,0,1,0,0,0,1,1,2,1],
+            [1,1,1,1,1,1,1,1,1,1]
+        ];
+
+        // Capture Arrow Keys
+        window.addEventListener("keydown", (e) => {
+            if (gameOver) return;
+            if (e.key === "ArrowUp")    { pacman.dx = 0;  pacman.dy = -1; pacman.angle = 1.5 * Math.PI; }
+            if (e.key === "ArrowDown")  { pacman.dx = 0;  pacman.dy = 1;  pacman.angle = 0.5 * Math.PI; }
+            if (e.key === "ArrowLeft")  { pacman.dx = -1; pacman.dy = 0;  pacman.angle = Math.PI; }
+            if (e.key === "ArrowRight") { pacman.dx = 1;  pacman.dy = 0;  pacman.angle = 0; }
+        });
+
+        // Basic AI for Ghost movement
+        function moveGhost() {
+            let possibleMoves = [];
+            const directions = [{x:0, y:-1}, {x:0, y:1}, {x:-1, y:0}, {x:1, y:0}];
+            
+            directions.forEach(d => {
+                let nextX = ghost.x + d.x;
+                let nextY = ghost.y + d.y;
+                if (map[nextY] && map[nextX] !== undefined && map[nextY][nextX] !== 1) {
+                    possibleMoves.push(d);
+                }
+            });
+
+            if (possibleMoves.length > 0 && Math.random() < 0.3) {
+                let move = possibleMoves[Math.floor(Math.random() * possibleMoves.length)];
+                ghost.dx = move.x;
+                ghost.dy = move.y;
+            }
+
+            let nextX = ghost.x + ghost.dx;
+            let nextY = ghost.y + ghost.dy;
+
+            if (map[nextY] && map[nextY][nextX] !== 1) {
+                ghost.x = nextX;
+                ghost.y = nextY;
+            } else {
+                ghost.dx = 0;
+                ghost.dy = 0;
+            }
+        }
+
+        function update() {
+            if (gameOver) return;
+
+            // Move Pacman if path is clear
+            let nextPacX = pacman.x + pacman.dx;
+            let nextPacY = pacman.y + pacman.dy;
+            if (map[nextPacY] && map[nextPacY][nextPacX] !== 1) {
+                pacman.x = nextPacX;
+                pacman.y = nextPacY;
+            }
+
+            // Eat Dot
+            if (map[pacman.y][pacman.x] === 0) {
+                map[pacman.y][pacman.x] = 2; // Make empty
+                score += 10;
+                scoreEl.innerText = score;
+            }
+
+            // Eat Cherry
+            if (cherry.active && pacman.x === cherry.x && pacman.y === cherry.y) {
+                cherry.active = false;
+                score += 100;
+                scoreEl.innerText = score;
+            }
+
+            // AI Ghost logic
+            moveGhost();
+
+            // Check Collision with Ghost
+            if (pacman.x === ghost.x && pacman.y === ghost.y) {
+                gameOver = true;
+            }
+        }
+
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // Draw Map Grid
+            for (let r = 0; r < map.length; r++) {
+                for (let c = 0; c < map[r].length; c++) {
+                    if (map[r][c] === 1) {
+                        ctx.fillStyle = "blue";
+                        ctx.fillRect(c * tileSize, r * tileSize, tileSize, tileSize);
+                    } else if (map[r][c] === 0) {
+                        ctx.fillStyle = "white";
+                        ctx.beginPath();
+                        ctx.arc(c * tileSize + tileSize/2, r * tileSize + tileSize/2, 4, 0, 2 * Math.PI);
+                        ctx.fill();
+                    }
+                }
+            }
+
+            // Draw Cherry
+            if (cherry.active) {
+                ctx.fillStyle = "red";
+                ctx.beginPath();
+                ctx.arc(cherry.x * tileSize + tileSize/2, cherry.y * tileSize + tileSize/2, 8, 0, 2 * Math.PI);
+                ctx.fill();
+            }
+
+            // Draw Ghost
+            ctx.fillStyle = "cyan";
+            ctx.beginPath();
+            ctx.arc(ghost.x * tileSize + tileSize/2, ghost.y * tileSize + tileSize/2, tileSize/2 - 2, 0, 2 * Math.PI);
+            ctx.fill();
+
+            // Draw Pacman
+            ctx.fillStyle = "yellow";
+            ctx.beginPath();
+            ctx.arc(
+                pacman.x * tileSize + tileSize/2, 
+                pacman.y * tileSize + tileSize/2, 
+                tileSize/2 - 2, 
+                pacman.angle + 0.2, 
+                pacman.angle + 1.8 * Math.PI
+            );
+            ctx.lineTo(pacman.x * tileSize + tileSize/2, pacman.y * tileSize + tileSize/2);
+            ctx.fill();
+
+            // Draw Game Over Screen
+            if (gameOver) {
+                ctx.fillStyle = "rgba(0, 0, 0, 0.8)";
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+                ctx.fillStyle = "red";
+                ctx.font = "30px Arial";
+                ctx.textAlign = "center";
+                ctx.fillText("GAME OVER", canvas.width/2, canvas.height/2);
+                ctx.fillStyle = "white";
+                ctx.font = "16px Arial";
+                ctx.fillText("Refresh to retry", canvas.width/2, canvas.height/2 + 40);
+            }
+        }
+
+        // Main Loop Engine
+        setInterval(() => {
+            update();
+            draw();
+        }, 250); // Updates 4 times per second for classic grid feel
+    </script>
+</body>
+</html>
